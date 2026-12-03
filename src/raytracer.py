@@ -94,7 +94,7 @@ class Camera:
         pos = np.asarray(self.position, dtype=np.float64)
         forward = normalize(np.asarray(self.look_at, dtype=np.float64) - pos)
         right = np.cross(self.up, forward)
-        if np.linalg.norm(right) < EPSILON:
+        if np.linalg.norm(right) <= EPSILON * np.linalg.norm(self.up):
             raise ValueError("camera up vector must not be parallel to the view direction")
         right = normalize(right)
         up = np.cross(forward, right)

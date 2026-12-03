@@ -100,3 +100,10 @@ def test_trace_accepts_single_shared_origin():
     directions = directions.reshape(-1, 3)
     shared = trace(scene, np.asarray(scene.camera.position, dtype=float), directions)
     np.testing.assert_array_equal(shared, trace(scene, origins.reshape(-1, 3), directions))
+
+
+def test_camera_accepts_short_up_vector():
+    camera = Camera(position=(0, 1, -1), look_at=(0, 1, 0), up=(0, 1e-7, 0))
+    _, directions = camera.generate_rays(4, 3)
+    _, expected = Camera(position=(0, 1, -1), look_at=(0, 1, 0)).generate_rays(4, 3)
+    np.testing.assert_allclose(directions, expected)
