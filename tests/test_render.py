@@ -77,3 +77,11 @@ def test_main_writes_400x300_png(tmp_path):
     assert data[:8] == PNG_SIGNATURE
     assert struct.unpack(">II", data[16:24]) == (400, 300)
     assert _decode_png(data).shape == (300, 400, 3)
+
+
+def test_empty_scene_renders_background():
+    scene = render.build_scene()
+    scene.objects = []
+    image = render_scene(scene, 8, 6)
+    expected = np.round(np.array(scene.background) * 255).astype(np.uint8)
+    assert np.all(image == expected)

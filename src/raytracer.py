@@ -116,6 +116,9 @@ class Scene:
 
 def nearest_hit(objects, origins, directions):
     """Return (t, index) of the closest object per ray; index is -1 on a miss."""
+    if not objects:
+        t = np.full(np.shape(directions)[:-1], np.inf)
+        return t, np.full(t.shape, -1)
     ts = np.stack([obj.intersect(origins, directions) for obj in objects])
     index = np.argmin(ts, axis=0)
     t = np.take_along_axis(ts, index[None], axis=0)[0]
