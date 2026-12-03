@@ -92,3 +92,11 @@ def test_camera_up_parallel_to_view_direction_raises():
     camera = Camera(position=(0, 5, 0), look_at=(0, 0, 0))
     with pytest.raises(ValueError):
         camera.generate_rays(4, 3)
+
+
+def test_trace_accepts_single_shared_origin():
+    scene = render.build_scene()
+    origins, directions = scene.camera.generate_rays(8, 6)
+    directions = directions.reshape(-1, 3)
+    shared = trace(scene, np.asarray(scene.camera.position, dtype=float), directions)
+    np.testing.assert_array_equal(shared, trace(scene, origins.reshape(-1, 3), directions))

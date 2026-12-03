@@ -142,6 +142,8 @@ def shadow_mask(objects, points, normals, light_position) -> np.ndarray:
 
 def trace(scene: Scene, origins, directions) -> np.ndarray:
     """Shade a flat batch of rays (N, 3) and return linear RGB colors (N, 3) in [0, inf)."""
+    directions = np.asarray(directions, dtype=np.float64)
+    origins = np.broadcast_to(np.asarray(origins, dtype=np.float64), directions.shape)
     colors = np.tile(np.asarray(scene.background, dtype=np.float64), (len(directions), 1))
     t, index = nearest_hit(scene.objects, origins, directions)
     hit = index >= 0
