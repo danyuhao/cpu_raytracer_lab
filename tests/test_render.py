@@ -2,10 +2,11 @@ import struct
 import zlib
 
 import numpy as np
+import pytest
 
 import render
 from src.png import PNG_SIGNATURE, encode_png
-from src.raytracer import Sphere, render as render_scene, shadow_mask
+from src.raytracer import Camera, Sphere, render as render_scene, shadow_mask, trace
 
 UP = np.array([[0.0, 1.0, 0.0]])
 
@@ -85,3 +86,9 @@ def test_empty_scene_renders_background():
     image = render_scene(scene, 8, 6)
     expected = np.round(np.array(scene.background) * 255).astype(np.uint8)
     assert np.all(image == expected)
+
+
+def test_camera_up_parallel_to_view_direction_raises():
+    camera = Camera(position=(0, 5, 0), look_at=(0, 0, 0))
+    with pytest.raises(ValueError):
+        camera.generate_rays(4, 3)

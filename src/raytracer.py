@@ -93,7 +93,10 @@ class Camera:
         """Return (origins, directions), each (height, width, 3); row 0 is the top of the image."""
         pos = np.asarray(self.position, dtype=np.float64)
         forward = normalize(np.asarray(self.look_at, dtype=np.float64) - pos)
-        right = normalize(np.cross(self.up, forward))
+        right = np.cross(self.up, forward)
+        if np.linalg.norm(right) < EPSILON:
+            raise ValueError("camera up vector must not be parallel to the view direction")
+        right = normalize(right)
         up = np.cross(forward, right)
         scale = np.tan(np.radians(self.fov_deg) / 2.0)
         aspect = width / height
