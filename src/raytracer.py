@@ -136,15 +136,20 @@ class Camera:
     up: Sequence[float] = (0.0, 1.0, 0.0)
     fov_deg: float = 60.0
 
-    def generate_rays(self, width: int, height: int):
-        """Return (origins, directions), each (height, width, 3); row 0 is the top of the image."""
+    def basis(self):
+        """Return the orthonormal (right, up, forward) camera axes in world space."""
         pos = np.asarray(self.position, dtype=np.float64)
         forward = normalize(np.asarray(self.look_at, dtype=np.float64) - pos)
         right = np.cross(self.up, forward)
         if np.linalg.norm(right) <= EPSILON * np.linalg.norm(self.up):
             raise ValueError("camera up vector must not be parallel to the view direction")
         right = normalize(right)
-        up = np.cross(forward, right)
+        return right, np.cross(forward, right), forward
+
+    def generate_rays(self, width: int, height: int):
+        """Return (origins, directions), each (height, width, 3); row 0 is the top of the image."""
+        pos = np.asarray(self.position, dtype=np.float64)
+        right, up, forward = self.basis()
         scale = np.tan(np.radians(self.fov_deg) / 2.0)
         aspect = width / height
         xs = (2.0 * (np.arange(width) + 0.5) / width - 1.0) * aspect * scale
@@ -187,6 +192,18 @@ def shadow_mask(objects, points, normals, light_position) -> np.ndarray:
     return blocked
 
 
+def shade(scene: Scene, points, normals, base) -> np.ndarray:
+    """Ambient + Lambert diffuse with hard shadows from the scene's point light."""
+    to_light = normalize(np.asarray(scene.light.position, dtype=np.float64) - points)
+    diffuse = np.maximum(_dot(normals, to_light), 0.0) * scene.light.intensity
+    lit = ~shadow_mask(scene.objects, points, normals, scene.light.position)
+    return base * (scene.ambient + (lit * diffuse)[:, None])
+
+
+def to_uint8(colors) -> np.ndarray:
+    return np.round(np.clip(colors, 0.0, 1.0) * 255.0).astype(np.uint8)
+
+
 def trace(scene: Scene, origins, directions) -> np.ndarray:
     """Shade a flat batch of rays (N, 3) and return linear RGB colors (N, 3) in [0, inf)."""
     directions = np.asarray(directions, dtype=np.float64)
@@ -207,10 +224,7 @@ def trace(scene: Scene, origins, directions) -> np.ndarray:
     # Two-sided surfaces: make normals face the incoming ray.
     normals = np.where(_dot(normals, directions[hit])[:, None] > 0.0, -normals, normals)
 
-    to_light = normalize(np.asarray(scene.light.position, dtype=np.float64) - points)
-    diffuse = np.maximum(_dot(normals, to_light), 0.0) * scene.light.intensity
-    lit = ~shadow_mask(scene.objects, points, normals, scene.light.position)
-    colors[hit] = base * (scene.ambient + (lit * diffuse)[:, None])
+    colors[hit] = shade(scene, points, normals, base)
     return colors
 
 
@@ -218,5 +232,4 @@ def render(scene: Scene, width: int = 400, height: int = 300) -> np.ndarray:
     """Render the scene to an (height, width, 3) uint8 RGB image."""
     origins, directions = scene.camera.generate_rays(width, height)
     colors = trace(scene, origins.reshape(-1, 3), directions.reshape(-1, 3))
-    image = np.clip(colors, 0.0, 1.0) * 255.0
-    return np.round(image).astype(np.uint8).reshape(height, width, 3)
+    return to_uint8(colors).reshape(height, width, 3)
