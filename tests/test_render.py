@@ -107,3 +107,12 @@ def test_camera_accepts_short_up_vector():
     _, directions = camera.generate_rays(4, 3)
     _, expected = Camera(position=(0, 1, -1), look_at=(0, 1, 0)).generate_rays(4, 3)
     np.testing.assert_allclose(directions, expected)
+
+
+def test_cube_scene_renders_cube_and_its_shadow():
+    scene = render.build_cube_scene()
+    image = render_scene(scene, 400, 300)
+    r, g, b = (image[..., i].astype(int) for i in range(3))
+    assert np.count_nonzero((g > 2 * r) & (g > 2 * b)) > 1000
+    shadow = np.round(np.array(render.GROUND) * scene.ambient * 255)
+    assert np.count_nonzero(np.all(image == shadow, axis=-1)) > 500

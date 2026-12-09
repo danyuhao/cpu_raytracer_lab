@@ -1,4 +1,4 @@
-"""Minimal vectorized CPU ray tracer: spheres, planes, one point light with hard shadows.
+"""Minimal vectorized CPU ray tracer: spheres, planes, boxes, one point light with hard shadows.
 
 All ray functions take arrays of shape (..., 3) and broadcast over the leading axes.
 A returned distance of ``np.inf`` means "no hit".
@@ -50,6 +50,29 @@ def intersect_plane(origins, directions, point, normal) -> np.ndarray:
     return np.where(~parallel & (t > EPSILON), t, np.inf)
 
 
+def yaw_matrix(yaw_deg: float) -> np.ndarray:
+    """Rotation about +y; columns are the box's local x, y, z axes in world space."""
+    c, s = np.cos(np.radians(yaw_deg)), np.sin(np.radians(yaw_deg))
+    return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+
+
+def intersect_box(origins, directions, center, half_size, rotation=np.eye(3)) -> np.ndarray:
+    """Slab test for an oriented box; ``rotation`` columns are the box axes in world space."""
+    rotation = np.asarray(rotation, dtype=np.float64)
+    o = (np.asarray(origins, dtype=np.float64) - np.asarray(center, dtype=np.float64)) @ rotation
+    d = np.asarray(directions, dtype=np.float64) @ rotation
+    h = np.asarray(half_size, dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        inv = 1.0 / d
+        t1 = (-h - o) * inv
+        t2 = (h - o) * inv
+    # fmin/fmax ignore the NaN produced by 0 * inf (ray parallel to and on a slab face).
+    t_near = np.fmax.reduce(np.fmin(t1, t2), axis=-1)
+    t_far = np.fmin.reduce(np.fmax(t1, t2), axis=-1)
+    t = np.where(t_near > EPSILON, t_near, np.where(t_far > EPSILON, t_far, np.inf))
+    return np.where(t_far >= t_near, t, np.inf)
+
+
 @dataclass
 class Sphere:
     center: Sequence[float]
@@ -74,6 +97,30 @@ class Plane:
 
     def normal_at(self, points):
         return np.broadcast_to(normalize(self.normal), points.shape)
+
+
+@dataclass
+class Box:
+    center: Sequence[float]
+    size: Sequence[float]
+    color: Sequence[float]
+    yaw_deg: float = 0.0
+
+    @property
+    def rotation(self) -> np.ndarray:
+        return yaw_matrix(self.yaw_deg)
+
+    def intersect(self, origins, directions):
+        half = np.asarray(self.size, dtype=np.float64) / 2.0
+        return intersect_box(origins, directions, self.center, half, self.rotation)
+
+    def normal_at(self, points):
+        local = (points - np.asarray(self.center, dtype=np.float64)) @ self.rotation
+        ratio = local / (np.asarray(self.size, dtype=np.float64) / 2.0)
+        axis = np.argmax(np.abs(ratio), axis=-1)
+        n_local = np.zeros_like(local)
+        np.put_along_axis(n_local, axis[..., None], np.sign(np.take_along_axis(ratio, axis[..., None], -1)), -1)
+        return n_local @ self.rotation.T
 
 
 @dataclass
